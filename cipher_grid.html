@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cipher Grid — Code-Breaking Logic Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            925: '#0c1220',
+                            950: '#060a14',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #060a14;
+            background-image:
+                radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(56, 189, 248, 0.08) 0px, transparent 50%);
+            min-height: 100vh;
+        }
+
+        /* Subtle animations for tile entry and feedback */
+        @keyframes popIn {
+            0% { transform: scale(0.82); opacity: 0.5; }
+            60% { transform: scale(1.06); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+
+        @keyframes slideUp {
+            0% { opacity: 0; transform: translateY(16px) scale(0.97); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .tile-pop {
+            animation: popIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .row-shake {
+            animation: shake 0.32s ease-in-out;
+        }
+
+        .modal-enter {
+            animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Tactile button styling */
+        .key-btn {
+            transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .key-btn:active:not(:disabled) {
+            transform: translateY(2px) scale(0.96);
+        }
+
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200 flex flex-col items-center justify-center p-3 sm:p-6">
+
+    <!-- Main Game Container -->
+    <main class="w-full max-w-lg mx-auto flex flex-col gap-4">
+
+        <!-- Header -->
+        <header class="flex items-center justify-between bg-slate-900/80 backdrop-blur-md border border-slate-800/80 rounded-2xl px-4 py-3 sm:px-5 sm:py-4 shadow-xl">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                    <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-emerald-300 bg-clip-text text-transparent">
+                        CIPHER GRID
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-slate-400 font-medium">
+                        Crack the 4-digit unique code (1–6)
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btn-rules" title="How to Play" class="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-300 hover:text-white transition key-btn" aria-label="How to play">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </button>
+                <button id="btn-new-top" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-xs font-semibold text-slate-200 hover:text-white transition key-btn flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Reset</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Rules Bar (Collapsible) -->
+        <section id="rules-panel" class="hidden bg-slate-900/90 border border-slate-800 rounded-2xl p-4 text-xs sm:text-sm text-slate-300 shadow-lg">
+            <div class="flex items-start justify-between gap-3 mb-2">
+                <h2 class="font-bold text-white flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    How to Play
+                </h2>
+                <button id="btn-close-rules" class="text-slate-500 hover:text-slate-300 text-lg leading-none">&times;</button>
+            </div>
+            <p class="text-slate-400 mb-3 leading-relaxed">
+                Deduce the hidden 4-digit secret code using <strong class="text-slate-200">unique digits from 1 to 6</strong> within <strong class="text-slate-200">8 attempts</strong>. No digit repeats.
+            </p>
+            <div class="flex flex-wrap gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold text-xs">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    EXACT: Right digit &amp; right slot
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold text-xs">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    SHIFT: Right digit, wrong slot
+                </span>
+            </div>
+        </section>
+
+        <!-- Legend & Status Bar -->
+        <div class="flex items-center justify-between px-1 text-xs">
+            <div class="flex items-center gap-3 text-slate-400 font-medium">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400/50"></span>
+                    EXACT
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50"></span>
+                    SHIFT
+                </span>
+            </div>
+            <div id="attempt-counter" class="font-mono font-bold text-slate-300 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg">
+                ATTEMPT <span class="text-emerald-400">1</span>/8
+            </div>
+        </div>
+
+        <!-- Inline Feedback Banner -->
+        <div id="toast-bar" class="h-8 flex items-center justify-center">
+            <div id="toast-msg" class="opacity-0 transition-opacity duration-200 inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border">
+                <!-- Dynamic feedback text -->
+            </div>
+        </div>
+
+        <!-- Attempt Grid Card -->
+        <section class="bg-slate-900/80 backdrop-blur-md border border-slate-800/80 rounded-2xl p-3 sm:p-4 shadow-2xl">
+            <div class="grid grid-cols-[24px_1fr_auto] items-center gap-2 sm:gap-3 px-2 pb-2 mb-2 border-b border-slate-800/80 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span>#</span>
+                <span>Code Guess</span>
+                <span class="text-right min-w-[106px]">Clues</span>
+            </div>
+
+            <div id="grid-container" class="flex flex-col gap-2">
+                <!-- 8 rows generated by JavaScript -->
+            </div>
+        </section>
+
+        <!-- Control Pad Card -->
+        <section class="bg-slate-900/90 backdrop-blur-md border border-slate-800/80 rounded-2xl p-3 sm:p-4 shadow-xl flex flex-col gap-3">
+            <!-- Digits 1-6 -->
+            <div class="grid grid-cols-6 gap-2" id="keypad">
+                <!-- Digit buttons generated by JavaScript -->
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-3 gap-2">
+                <button id="btn-clear" class="key-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 text-slate-300 hover:text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                    Clear
+                </button>
+                <button id="btn-backspace" class="key-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 text-slate-300 hover:text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"/>
+                    </svg>
+                    Erase
+                </button>
+                <button id="btn-submit" class="key-btn py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:border-slate-700/60 border border-emerald-400/30 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 disabled:shadow-none flex items-center justify-center gap-1.5">
+                    <span>Submit</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                    </svg>
+                </button>
+            </div>
+            <p class="text-center text-[11px] text-slate-500">
+                Keyboard: <span class="font-mono text-slate-400">1–6</span> enter · <span class="font-mono text-slate-400">Backspace</span> erase · <span class="font-mono text-slate-400">Esc</span> clear · <span class="font-mono text-slate-400">Enter</span> submit
+            </p>
+        </section>
+    </main>
+
+    <!-- End-of-Game Modal Overlay -->
+    <div id="result-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="modal-enter w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-6 text-center shadow-2xl">
+            <div id="modal-icon" class="w-16 h-16 mx-auto mb-4 rounded-2xl flex items-center justify-center shadow-lg">
+                <!-- Dynamic Icon -->
+            </div>
+            <h2 id="modal-title" class="text-2xl font-extrabold tracking-tight text-white mb-1">
+                Access Granted
+            </h2>
+            <p id="modal-subtitle" class="text-sm text-slate-400 mb-5">
+                You cracked the cipher in 4 attempts.
+            </p>
+
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-6">
+                <p class="text-[11px] uppercase tracking-widest text-slate-500 font-bold mb-2">Secret Code</p>
+                <div id="modal-secret" class="flex items-center justify-center gap-2.5">
+                    <!-- 4 secret digits -->
+                </div>
+            </div>
+
+            <button id="btn-new-modal" class="key-btn w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                New Game
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            // Game Configuration
+            const MAX_ATTEMPTS = 8;
+            const CODE_LENGTH = 4;
+            const DIGITS = ['1', '2', '3', '4', '5', '6'];
+
+            // Game State
+            let secretCode = [];
+            let attempts = []; // Array of { guess: string[], exact: number, shift: number }
+            let currentGuess = [];
+            let gameOver = false;
+            let toastTimer = null;
+
+            // DOM Elements
+            const gridContainer = document.getElementById('grid-container');
+            const keypad = document.getElementById('keypad');
+            const attemptCounter = document.getElementById('attempt-counter');
+            const toastMsg = document.getElementById('toast-msg');
+            const btnClear = document.getElementById('btn-clear');
+            const btnBackspace = document.getElementById('btn-backspace');
+            const btnSubmit = document.getElementById('btn-submit');
+            const btnNewTop = document.getElementById('btn-new-top');
+            const btnNewModal = document.getElementById('btn-new-modal');
+            const btnRules = document.getElementById('btn-rules');
+            const btnCloseRules = document.getElementById('btn-close-rules');
+            const rulesPanel = document.getElementById('rules-panel');
+            const resultModal = document.getElementById('result-modal');
+            const modalIcon = document.getElementById('modal-icon');
+            const modalTitle = document.getElementById('modal-title');
+            const modalSubtitle = document.getElementById('modal-subtitle');
+            const modalSecret = document.getElementById('modal-secret');
+
+            /**
+             * Generate a random 4-digit code with unique digits from 1-6.
+             */
+            function generateSecretCode() {
+                const pool = [...DIGITS];
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+                return pool.slice(0, CODE_LENGTH);
+            }
+
+            /**
+             * Show a brief inline feedback pill above the grid.
+             */
+            function showToast(message, type = 'warning') {
+                clearTimeout(toastTimer);
+                const styles = {
+                    warning: 'bg-amber-500/15 border-amber-500/40 text-amber-300',
+                    error: 'bg-rose-500/15 border-rose-500/40 text-rose-300',
+                    success: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300',
+                    info: 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300',
+                };
+                toastMsg.className = `opacity-100 transition-opacity duration-200 inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${styles[type] || styles.info}`;
+                toastMsg.textContent = message;
+
+                toastTimer = setTimeout(() => {
+                    toastMsg.classList.remove('opacity-100');
+                    toastMsg.classList.add('opacity-0');
+                }, 2000);
+            }
+
+            /**
+             * Trigger a quick horizontal shake on the active input row.
+             */
+            function shakeActiveRow() {
+                const activeRow = document.querySelector('[data-active-row="true"]');
+                if (!activeRow) return;
+                activeRow.classList.remove('row-shake');
+                void activeRow.offsetWidth; // Force reflow
+                activeRow.classList.add('row-shake');
+            }
+
+            /**
+             * Render the 6 interactive digit buttons (1-6).
+             */
+            function renderKeypad() {
+                keypad.innerHTML = '';
+                DIGITS.forEach((digit) => {
+                    const isSelected = currentGuess.includes(digit);
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.textContent = digit;
+                    btn.dataset.digit = digit;
+                    btn.disabled = gameOver;
+                    btn.className = `key-btn h-12 sm:h-14 rounded-xl font-mono text-lg sm:text-xl font-bold border shadow-md flex items-center justify-center ${
+                        isSelected
+                            ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300 ring-1 ring-emerald-500/30'
+                            : 'bg-slate-800/90 hover:bg-slate-700 border-slate-700/80 text-white'
+                    } ${gameOver ? 'opacity-50 cursor-not-allowed' : ''}`;
+                    btn.addEventListener('click', () => handleDigitInput(digit));
+                    keypad.appendChild(btn);
+                });
+            }
+
+            /**
+             * Render all 8 rows of the attempt grid.
+             */
+            function renderGrid() {
+                gridContainer.innerHTML = '';
+
+                for (let rowIndex = 0; rowIndex < MAX_ATTEMPTS; rowIndex++) {
+                    const isPast = rowIndex < attempts.length;
+                    const isActive = !gameOver && rowIndex === attempts.length;
+                    const rowData = isPast ? attempts[rowIndex] : null;
+
+                    const row = document.createElement('div');
+                    if (isActive) row.dataset.activeRow = 'true';
+                    row.className = `grid grid-cols-[24px_1fr_auto] items-center gap-2 sm:gap-3 px-2 py-1.5 rounded-xl border transition ${
+                        isActive
+                            ? 'bg-slate-800/50 border-emerald-500/40 shadow-inner'
+                            : isPast
+                            ? 'bg-slate-950/50 border-slate-800/70'
+                            : 'bg-slate-950/25 border-slate-800/30 opacity-60'
+                    }`;
+
+                    // Attempt Number
+                    const numEl = document.createElement('span');
+                    numEl.className = `font-mono text-xs font-bold ${
+                        isActive ? 'text-emerald-400' : isPast ? 'text-slate-400' : 'text-slate-600'
+                    }`;
+                    numEl.textContent = rowIndex + 1;
+                    row.appendChild(numEl);
+
+                    // 4 Digit Slots
+                    const slotsWrap = document.createElement('div');
+                    slotsWrap.className = 'flex items-center gap-1.5 sm:gap-2';
+                    for (let col = 0; col < CODE_LENGTH; col++) {
+                        const slot = document.createElement('div');
+                        let digit = '';
+                        let slotClass = 'bg-slate-900/70 border-slate-800 text-slate-600';
+
+                        if (isPast) {
+                            digit = rowData.guess[col];
+                            slotClass = 'bg-slate-800 border-slate-700 text-white shadow-sm';
+                        } else if (isActive) {
+                            if (col < currentGuess.length) {
+                                digit = currentGuess[col];
+                                slotClass = 'bg-slate-800 border-emerald-400/70 text-emerald-300 shadow-md shadow-emerald-500/10 tile-pop';
+                            } else if (col === currentGuess.length) {
+                                slotClass = 'bg-slate-900 border-slate-600 border-dashed text-slate-500';
+                            } else {
+                                slotClass = 'bg-slate-900/70 border-slate-800 text-slate-600';
+                            }
+                        }
+
+                        slot.className = `w-10 h-10 sm:w-11 sm:h-11 rounded-xl border font-mono text-lg sm:text-xl font-extrabold flex items-center justify-center transition ${slotClass}`;
+                        slot.textContent = digit;
+                        slotsWrap.appendChild(slot);
+                    }
+                    row.appendChild(slotsWrap);
+
+                    // Clue Badges (EXACT / SHIFT)
+                    const cluesWrap = document.createElement('div');
+                    cluesWrap.className = 'flex items-center justify-end gap-1.5 min-w-[106px]';
+
+                    if (isPast) {
+                        const exactBadge = document.createElement('span');
+                        exactBadge.className = `inline-flex items-center gap-1 px-2 py-1 rounded-lg font-mono text-[11px] font-bold border ${
+                            rowData.exact > 0
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-500'
+                        }`;
+                        exactBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${rowData.exact > 0 ? 'bg-emerald-400' : 'bg-slate-600'}"></span>E:${rowData.exact}`;
+
+                        const shiftBadge = document.createElement('span');
+                        shiftBadge.className = `inline-flex items-center gap-1 px-2 py-1 rounded-lg font-mono text-[11px] font-bold border ${
+                            rowData.shift > 0
+                                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-500'
+                        }`;
+                        shiftBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${rowData.shift > 0 ? 'bg-amber-400' : 'bg-slate-600'}"></span>S:${rowData.shift}`;
+
+                        cluesWrap.appendChild(exactBadge);
+                        cluesWrap.appendChild(shiftBadge);
+                    } else {
+                        // Empty indicator dots
+                        cluesWrap.innerHTML = `<span class="text-[11px] font-mono text-slate-700">— / —</span>`;
+                    }
+
+                    row.appendChild(cluesWrap);
+                    gridContainer.appendChild(row);
+                }
+
+                // Update attempt counter & button states
+                const displayAttempt = Math.min(attempts.length + (gameOver ? 0 : 1), MAX_ATTEMPTS);
+                attemptCounter.innerHTML = `ATTEMPT <span class="${gameOver ? 'text-slate-300' : 'text-emerald-400'}">${displayAttempt}</span>/${MAX_ATTEMPTS}`;
+
+                btnSubmit.disabled = gameOver || currentGuess.length !== CODE_LENGTH;
+                btnClear.disabled = gameOver || currentGuess.length === 0;
+                btnBackspace.disabled = gameOver || currentGuess.length === 0;
+            }
+
+            /**
+             * Handle entering a digit via click or keyboard.
+             */
+            function handleDigitInput(digit) {
+                if (gameOver) return;
+                if (!DIGITS.includes(digit)) return;
+
+                if (currentGuess.includes(digit)) {
+                    showToast(`Digit ${digit} is already in this guess!`, 'warning');
+                    shakeActiveRow();
+                    return;
+                }
+
+                if (currentGuess.length >= CODE_LENGTH) {
+                    showToast('Guess is full. Press Submit or Erase.', 'info');
+                    return;
+                }
+
+                currentGuess.push(digit);
+                renderGrid();
+                renderKeypad();
+            }
+
+            /**
+             * Remove the last entered digit.
+             */
+            function handleBackspace() {
+                if (gameOver || currentGuess.length === 0) return;
+                currentGuess.pop();
+                renderGrid();
+                renderKeypad();
+            }
+
+            /**
+             * Clear all digits in the current guess.
+             */
+            function handleClear() {
+                if (gameOver || currentGuess.length === 0) return;
+                currentGuess = [];
+                renderGrid();
+                renderKeypad();
+            }
+
+            /**
+             * Evaluate and submit the current guess.
+             */
+            function handleSubmit() {
+                if (gameOver) return;
+                if (currentGuess.length !== CODE_LENGTH) {
+                    showToast('Enter 4 unique digits (1–6) first.', 'warning');
+                    shakeActiveRow();
+                    return;
+                }
+
+                let exact = 0;
+                let shift = 0;
+
+                for (let i = 0; i < CODE_LENGTH; i++) {
+                    if (currentGuess[i] === secretCode[i]) {
+                        exact++;
+                    } else if (secretCode.includes(currentGuess[i])) {
+                        shift++;
+                    }
+                }
+
+                attempts.push({
+                    guess: [...currentGuess],
+                    exact,
+                    shift
+                });
+                currentGuess = [];
+
+                if (exact === CODE_LENGTH) {
+                    gameOver = true;
+                    renderGrid();
+                    renderKeypad();
+                    showEndModal(true);
+                } else if (attempts.length >= MAX_ATTEMPTS) {
+                    gameOver = true;
+                    renderGrid();
+                    renderKeypad();
+                    showEndModal(false);
+                } else {
+                    renderGrid();
+                    renderKeypad();
+                    showToast(`EXACT: ${exact}  ·  SHIFT: ${shift}`, exact > 0 ? 'success' : 'info');
+                }
+            }
+
+            /**
+             * Display the win/loss modal revealing the secret code.
+             */
+            function showEndModal(won) {
+                modalIcon.className = `w-16 h-16 mx-auto mb-4 rounded-2xl flex items-center justify-center shadow-lg ${
+                    won
+                        ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 shadow-emerald-500/20'
+                        : 'bg-rose-500/20 border border-rose-500/40 text-rose-400 shadow-rose-500/20'
+                }`;
+
+                modalIcon.innerHTML = won
+                    ? `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`
+                    : `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
+
+                modalTitle.textContent = won ? 'Cipher Cracked!' : 'Access Denied';
+                modalSubtitle.textContent = won
+                    ? `You deduced the secret code in ${attempts.length} ${attempts.length === 1 ? 'attempt' : 'attempts'}.`
+                    : `Out of attempts! Better luck on the next grid.`;
+
+                modalSecret.innerHTML = secretCode
+                    .map(
+                        (d) =>
+                            `<div class="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 font-mono text-2xl font-extrabold text-white flex items-center justify-center shadow-inner">${d}</div>`
+                    )
+                    .join('');
+
+                resultModal.classList.remove('hidden');
+            }
+
+            /**
+             * Start or restart the game.
+             */
+            function startNewGame() {
+                secretCode = generateSecretCode();
+                attempts = [];
+                currentGuess = [];
+                gameOver = false;
+                resultModal.classList.add('hidden');
+                toastMsg.classList.remove('opacity-100');
+                toastMsg.classList.add('opacity-0');
+                renderGrid();
+                renderKeypad();
+            }
+
+            // Event Listeners
+            btnClear.addEventListener('click', handleClear);
+            btnBackspace.addEventListener('click', handleBackspace);
+            btnSubmit.addEventListener('click', handleSubmit);
+            btnNewTop.addEventListener('click', startNewGame);
+            btnNewModal.addEventListener('click', startNewGame);
+
+            btnRules.addEventListener('click', () => {
+                rulesPanel.classList.toggle('hidden');
+            });
+            btnCloseRules.addEventListener('click', () => {
+                rulesPanel.classList.add('hidden');
+            });
+
+            // Keyboard Support
+            document.addEventListener('keydown', (e) => {
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+                if (DIGITS.includes(e.key)) {
+                    e.preventDefault();
+                    handleDigitInput(e.key);
+                } else if (e.key === 'Backspace') {
+                    e.preventDefault();
+                    handleBackspace();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    if (!resultModal.classList.contains('hidden')) {
+                        startNewGame();
+                    } else {
+                        handleClear();
+                    }
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (gameOver) {
+                        startNewGame();
+                    } else {
+                        handleSubmit();
+                    }
+                }
+            });
+
+            // Initialize Game
+            window.addEventListener('DOMContentLoaded', startNewGame);
+        })();
+    </script>
+</body>
+</html>
